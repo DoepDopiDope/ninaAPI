@@ -6,8 +6,9 @@ using System.Runtime.InteropServices;
 
 // [MANDATORY] The assembly versioning
 //Should be incremented for each new build of a plugin
-[assembly: AssemblyVersion("2.2.15.5")]
-[assembly: AssemblyFileVersion("2.2.15.5")]
+// Meridian build marker: 4th part >= 5001 tells the Meridian gateway this fork (with subsampling) from upstream (2.2.15.5)
+[assembly: AssemblyVersion("2.2.15.5001")]
+[assembly: AssemblyFileVersion("2.2.15.5001")]
 
 // [MANDATORY] The name of your plugin
 [assembly: AssemblyTitle("Advanced API")]
