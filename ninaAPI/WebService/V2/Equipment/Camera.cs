@@ -564,7 +564,12 @@ namespace ninaAPI.WebService.V2
             [QueryField] bool onlyAwaitCaptureCompletion,
             [QueryField] bool onlySaveRaw,
             [QueryField] bool skipAutoStretch,
-            [QueryField] string imageType)
+            [QueryField] string imageType,
+            [QueryField] bool subSample,
+            [QueryField] string subX,
+            [QueryField] string subY,
+            [QueryField] string subWidth,
+            [QueryField] string subHeight)
         {
 
             HttpResponse response = new HttpResponse();
@@ -659,8 +664,18 @@ namespace ninaAPI.WebService.V2
                 {
                     response = CoreUtility.CreateErrorTable(new Error("Camera currently exposing", 409));
                 }
+                else if (!getResult && subSample && TryGetSubSampleRectangle(cam.GetInfo(), subX, subY, subWidth, subHeight, out _) is Error subSampleError)
+                {
+                    response = CoreUtility.CreateErrorTable(subSampleError);
+                }
                 else
                 {
+                    ObservableRectangle subSampleRectangle = null;
+                    if (subSample)
+                    {
+                        TryGetSubSampleRectangle(cam.GetInfo(), subX, subY, subWidth, subHeight, out subSampleRectangle);
+                    }
+
                     CaptureTask = Task.Run(async () =>
                     {
                         plateSolveResult = null;
@@ -676,6 +691,15 @@ namespace ninaAPI.WebService.V2
                         if (gain > 0)
                         {
                             sequence.Gain = gain;
+                        }
+
+                        // Meridian: optional sub-frame (ROI). NINA expects the rectangle in unbinned sensor pixels;
+                        // the camera driver divides by the binning and may round the size down (ZWO: width to a
+                        // multiple of 8, height to a multiple of 2 binned pixels). NINA turns subsampling off again after the exposure.
+                        if (subSampleRectangle != null)
+                        {
+                            sequence.EnableSubSample = true;
+                            sequence.SubSambleRectangle = subSampleRectangle;
                         }
 
                         PrepareImageParameters parameters = new PrepareImageParameters(autoStretch: !skipAutoStretch);
@@ -747,7 +771,7 @@ namespace ninaAPI.WebService.V2
                     {
                         await CaptureTask;
                         // Return the captured image
-                        await CameraCapture(false, 0, true, resize, quality, size, 0, scale, stream, omitImage, false, false, targetName, false, onlySaveRaw, skipAutoStretch, imageType);
+                        await CameraCapture(false, 0, true, resize, quality, size, 0, scale, stream, omitImage, false, false, targetName, false, onlySaveRaw, skipAutoStretch, imageType, false, null, null, null, null);
                         return;
                     }
 
@@ -760,6 +784,48 @@ namespace ninaAPI.WebService.V2
             }
 
             HttpContext.WriteToResponse(response);
+        }
+
+        /// <summary>
+        /// Meridian: validates the sub-frame parameters of the capture endpoint.
+        /// Coordinates are unbinned sensor pixels (0,0 = top left of the sensor), as NINA's CaptureSequence expects.
+        /// Returns null and the rectangle when valid, otherwise the error to answer.
+        /// </summary>
+        private static Error TryGetSubSampleRectangle(CameraInfo info, string subX, string subY, string subWidth, string subHeight, out ObservableRectangle rectangle)
+        {
+            rectangle = null;
+
+            if (!info.CanSubSample)
+            {
+                return new Error("Camera does not support subsampling", 400);
+            }
+            if (string.IsNullOrWhiteSpace(subX) || string.IsNullOrWhiteSpace(subY) || string.IsNullOrWhiteSpace(subWidth) || string.IsNullOrWhiteSpace(subHeight))
+            {
+                return new Error("subX, subY, subWidth and subHeight are required when subSample is true", 400);
+            }
+            if (!int.TryParse(subX, out int x) || !int.TryParse(subY, out int y) || !int.TryParse(subWidth, out int width) || !int.TryParse(subHeight, out int height))
+            {
+                return new Error("Invalid subsample area: subX, subY, subWidth and subHeight must be integers", 400);
+            }
+            if (x < 0 || y < 0)
+            {
+                return new Error("Invalid subsample area: subX and subY must be >= 0", 400);
+            }
+            if (width <= 0 || height <= 0)
+            {
+                return new Error("Invalid subsample area: subWidth and subHeight must be > 0", 400);
+            }
+            if (info.XSize <= 0 || info.YSize <= 0)
+            {
+                return new Error("Sensor size unknown", 409);
+            }
+            if ((long)x + width > info.XSize || (long)y + height > info.YSize)
+            {
+                return new Error($"Invalid subsample area: must lie inside the sensor ({info.XSize}x{info.YSize} unbinned pixels)", 400);
+            }
+
+            rectangle = new ObservableRectangle(x, y, width, height);
+            return null;
         }
 
         private bool isImageTypeValid(string imageType)

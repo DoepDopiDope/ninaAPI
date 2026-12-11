@@ -1090,6 +1090,45 @@ paths:
               - BIAS
               - FLAT
               - SNAPSHOT
+        - in: query
+          name: subSample
+          description: (Meridian fork) Capture only a sub-frame (ROI) of the sensor. Requires subX, subY, subWidth and subHeight and a camera that can subsample (CanSubSample in camera/info). The area is used for this exposure only; NINA switches subsampling off again afterwards. Ignored when getResult is true.
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - in: query
+          name: subX
+          description: (Meridian fork) Left edge of the sub-frame, in unbinned sensor pixels (0 = left edge of the sensor). Required when subSample is true.
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+        - in: query
+          name: subY
+          description: (Meridian fork) Top edge of the sub-frame, in unbinned sensor pixels (0 = top edge of the sensor). Required when subSample is true.
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 0
+        - in: query
+          name: subWidth
+          description: (Meridian fork) Width of the sub-frame, in unbinned sensor pixels. subX + subWidth must not exceed XSize from camera/info. The camera driver divides by the binning and may round down (ZWO cameras - width to a multiple of 8 binned pixels). Required when subSample is true.
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+        - in: query
+          name: subHeight
+          description: (Meridian fork) Height of the sub-frame, in unbinned sensor pixels. subY + subHeight must not exceed YSize from camera/info. The camera driver divides by the binning and may round down (ZWO cameras - height to a multiple of 2 binned pixels). Required when subSample is true.
+          required: false
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
       responses:
         "200":
           description: Successful response
@@ -1168,8 +1207,36 @@ paths:
                 description: Image in jpg format, when stream is set to true and the image quality is specified
                 type: array
                 format: binary
+        "400":
+          description: (Meridian fork) Invalid sub-frame parameters, or the camera cannot subsample
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Response:
+                    type: string
+                    example: ""
+                  Error:
+                    type: string
+                    enum:
+                      - Camera does not support subsampling
+                      - subX, subY, subWidth and subHeight are required when subSample is true
+                      - "Invalid subsample area: subX, subY, subWidth and subHeight must be integers"
+                      - "Invalid subsample area: subX and subY must be >= 0"
+                      - "Invalid subsample area: subWidth and subHeight must be > 0"
+                      - "Invalid subsample area: must lie inside the sensor (<XSize>x<YSize> unbinned pixels)"
+                  StatusCode:
+                    type: integer
+                    example: 400
+                  Success:
+                    type: boolean
+                    example: false
+                  Type:
+                    type: string
+                    example: "API"
         "409":
-          description: Camera not connected / Camera currently exposing
+          description: Camera not connected / Camera currently exposing / Sensor size unknown (subSample)
           content:
             application/json:
               schema:

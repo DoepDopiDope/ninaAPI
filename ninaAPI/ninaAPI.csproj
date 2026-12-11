@@ -93,7 +93,9 @@
     </None>
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
+  <!-- Meridian fork: copying into NINA's plugin folder is opt-in (dotnet build -p:DeployToNina=true),
+       so a plain build never touches the installed plugin. -->
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(DeployToNina)' == 'true'">
     <Exec Command="if not exist &quot;%25localappdata%25\NINA\Plugins&quot; mkdir &quot;%25localappdata%25\NINA\Plugins&quot;" />
     <Exec Command="if not exist &quot;%25localappdata%25\NINA\Plugins\3.0.0\Advanced API&quot; mkdir &quot;%25localappdata%25\NINA\Plugins\3.0.0\Advanced API&quot;" />
     <Exec Command="xcopy &quot;$(TargetPath)&quot; &quot;%25localappdata%25\NINA\Plugins\3.0.0\Advanced API&quot; /h/i/c/k/e/r/y" />
